@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Draw a molecule, prepare a protein from its PDB code and dock on your phone with AutoDock Vina.">
+<title>Dock Lens</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="coi-serviceworker.js"></script>
+<script src="vendor/3Dmol-min.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <h1>Dock<span>Lens</span></h1>
+  <button id="aboutBtn" class="icon-btn" aria-label="About">i</button>
+</header>
+
+<main>
+  <!-- ---------------------------------------------------------- TARGET -->
+  <section class="panel" id="panel-target">
+    <div class="card">
+      <label class="field-label" for="pdbCode">Protein Data Bank code</label>
+      <div class="row">
+        <input id="pdbCode" class="pdb-input" type="text" inputmode="latin" autocapitalize="characters"
+               autocomplete="off" spellcheck="false" maxlength="4" placeholder="3PTB">
+        <button id="prepareBtn" class="primary">Prepare</button>
+      </div>
+      <div class="chips" id="suggestions">
+        <button class="chip" data-pdb="3PTB">3PTB trypsin</button>
+        <button class="chip" data-pdb="1STP">1STP streptavidin</button>
+        <button class="chip" data-pdb="2ZFF">2ZFF chymase</button>
+        <button class="chip" data-pdb="4EY7">4EY7 AChE</button>
+        <button class="chip" data-pdb="1IEP">1IEP ABL–imatinib</button>
+      </div>
+      <p class="hint">The structure is fetched from RCSB and prepared automatically: waters and
+        crystallisation additives removed, ions and cofactors kept, hydrogens added at pH&nbsp;7.4,
+        Gasteiger charges assigned, rigid receptor written as PDBQT.</p>
+    </div>
+
+    <div class="card hidden" id="targetResult"></div>
+  </section>
+
+  <!-- ------------------------------------------------------------ DRAW -->
+  <section class="panel hidden" id="panel-draw">
+    <div class="card tight">
+      <div id="sketcher" class="sketcher"></div>
+      <div class="row">
+        <input id="smilesInput" class="smiles-input" type="text" autocomplete="off"
+               autocapitalize="off" spellcheck="false" placeholder="…or paste SMILES">
+        <button id="smilesToSketch" class="ghost">Load</button>
+      </div>
+      <div class="row">
+        <button id="useDrawingBtn" class="primary wide">Build 3D ligand</button>
+      </div>
+      <div id="ligandResult" class="status"></div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ DOCK -->
+  <section class="panel hidden" id="panel-dock">
+    <div class="card">
+      <div class="summary" id="dockSummary"></div>
+
+      <label class="field-label" for="exhaust">Exhaustiveness <span id="exhaustVal">8</span></label>
+      <input id="exhaust" type="range" min="1" max="32" step="1" value="8">
+      <p class="hint">Higher is more thorough and slower. 8 is Vina's default; 4 is comfortable on a
+        phone, 16 or more is worth it when a pose looks unconvincing.</p>
+
+      <label class="field-label" for="modes">Poses to keep <span id="modesVal">9</span></label>
+      <input id="modes" type="range" min="1" max="20" step="1" value="9">
+
+      <div class="row">
+        <button id="dockBtn" class="primary wide">Dock drawn structure</button>
+      </div>
+      <div class="row">
+        <button id="redockBtn" class="secondary wide">Redock the co-crystallised ligand</button>
+      </div>
+      <p class="hint" id="redockHint">The redock discards every 3D coordinate of the crystal ligand and
+        rebuilds the conformer from the molecular graph alone, so the pose is earned rather than
+        remembered. Its RMSD to the crystal pose then tells you how much to trust the rest.</p>
+
+      <pre id="dockLog" class="log hidden"></pre>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ VIEW -->
+  <section class="panel hidden" id="panel-view">
+    <div id="viewport" class="viewport"></div>
+
+    <div class="view-controls">
+      <div class="pose-strip" id="poseStrip"></div>
+
+      <div class="seg" id="repSeg" role="group" aria-label="Protein representation">
+        <button data-rep="cartoon" class="on">Cartoon</button>
+        <button data-rep="cartoon-surface">+ Surface</button>
+        <button data-rep="surface">Surface</button>
+        <button data-rep="sticks">Sticks</button>
+        <button data-rep="ribbon">Trace</button>
+        <button data-rep="none">Hide</button>
+      </div>
+
+      <div class="toggles">
+        <label><input type="checkbox" id="tglPocket" checked> Pocket</label>
+        <label><input type="checkbox" id="tglRef" checked> Crystal ligand</label>
+        <label><input type="checkbox" id="tglInter" checked> Interactions</label>
+        <label><input type="checkbox" id="tglH"> Hydrogens</label>
+        <label><input type="checkbox" id="tglSpin"> Spin</label>
+      </div>
+
+      <div id="interactionList" class="interaction-list"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button data-panel="target" class="on"><span>1</span>Target</button>
+  <button data-panel="draw"><span>2</span>Draw</button>
+  <button data-panel="dock"><span>3</span>Dock</button>
+  <button data-panel="view"><span>4</span>View</button>
+</nav>
+
+<div id="toast" class="toast hidden"></div>
+
+<div id="about" class="sheet hidden">
+  <div class="sheet-inner">
+    <h2>About Dock Lens</h2>
+    <p>Draw a molecule, give a PDB code, and dock — all of it on this device. Nothing is uploaded;
+      the only network traffic is fetching the structure from RCSB.</p>
+    <h3>What is doing the work</h3>
+    <ul>
+      <li><b>Docking:</b> AutoDock Vina 1.2.3, compiled to WebAssembly by the Webina project
+        (Durrant lab). Apache-2.0.</li>
+      <li><b>Preparation and 3D:</b> Open Babel (WASM) — protonation at pH 7.4, MMFF94 conformer
+        generation, Gasteiger charges, PDBQT. GPL-2.0.</li>
+      <li><b>Sketcher:</b> JSME (Ertl &amp; Bienfait).</li>
+      <li><b>Viewer:</b> 3Dmol.js. BSD-3-Clause.</li>
+    </ul>
+    <h3>Honest limits</h3>
+    <p>The receptor is rigid, the ligand flexible; scoring is Vina's empirical function, so ranking
+      different chemotypes against each other is unreliable. Protonation comes from Open Babel's pH
+      model rather than from a careful look at the site, tautomers are not enumerated, and waters are
+      removed by default even where one bridges the ligand. Treat a score as a hypothesis and the
+      redock RMSD as your sanity check.</p>
+    <p class="credit">© 2026 Nathan Brown, Croftware · <a href="mailto:nathan@croftware.com">nathan@croftware.com</a></p>
+    <button id="aboutClose" class="primary wide">Close</button>
+  </div>
+</div>
+
+<script src="vendor/jsme/jsme.nocache.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
