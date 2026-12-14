@@ -1,10 +1,10 @@
 /* Dock Lens — application logic.
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import * as chem from './chem.js?v=b5';
-import * as prep from './prep.js?v=b5';
-import { dock, engineReady, ENGINE } from './dock.js?v=b5';
-import { Scene, INTERACTION_STYLE } from './viewer.js?v=b5';
+import * as chem from './chem.js?v=b6';
+import * as prep from './prep.js?v=b6';
+import { dock, engineReady, ENGINE } from './dock.js?v=b6';
+import { Scene, INTERACTION_STYLE } from './viewer.js?v=b6';
 
 const $ = (s) => document.querySelector(s);
 const el = (s) => document.getElementById(s);
@@ -260,6 +260,7 @@ async function buildLigand() {
   await yieldToUI();
 
   try {
+    stage = 'building the 3D conformer';
     const lig = await prep.prepareLigand(input, format);
     const torsions = (lig.pdbqt.match(/^BRANCH/gm) || []).length;
     state.ligand = { ...lig, source: 'drawn', torsions };
@@ -271,7 +272,8 @@ async function buildLigand() {
     toast('3D ligand built — on to Dock');
   } catch (e) {
     status.className = 'status err';
-    status.textContent = e.message || String(e);
+    status.innerHTML = `${escapeHTML(e.message || String(e))}
+      <pre class="log">${escapeHTML(diagnostics(e, state.pdbId || ''))}</pre>`;
   } finally {
     state.busy = false;
     el('useDrawingBtn').disabled = false;
@@ -318,11 +320,14 @@ async function runDock(mode) {
     let ligandPDBQT;
     if (mode === 'redock') {
       say(`Rebuilding ${state.site.resName} from its chemistry alone.`);
-      const smiles = await nativeLigandSmiles();
+      stage = 'resolving the ligand chemistry';
+      const smiles = await nativeLigandSmiles(say);
       say(`SMILES: ${smiles}`);
       say('All 3D coordinates discarded — generating a fresh conformer.');
       await yieldToUI();
+      stage = 'building the 3D conformer';
       const lig = await prep.prepareLigand(smiles, 'smi');
+      say(`Conformer built with ${lig.forcefield}.`);
       ligandPDBQT = lig.pdbqt;
       state.ligand = { ...lig, source: 'redock', torsions: (lig.pdbqt.match(/^BRANCH/gm) || []).length };
     } else {
@@ -336,6 +341,7 @@ async function runDock(mode) {
     const numModes = parseInt(el('modes').value, 10);
     say(`Vina: exhaustiveness ${exhaustiveness}, ${numModes} poses, box ${state.box.size_x}×${state.box.size_y}×${state.box.size_z} Å.`);
     say('Searching…');
+    stage = 'docking';
     await yieldToUI();
 
     const res = await dock({
@@ -357,7 +363,8 @@ async function runDock(mode) {
     buildScene();
     showPanel('view');
   } catch (e) {
-    say('Error: ' + (e.message || String(e)));
+    say('Error while ' + stage + ': ' + (e.message || String(e)));
+    say(diagnostics(e, state.pdbId || ''));
     toast(e.message || 'Docking failed', true, 5000);
   } finally {
     state.busy = false;
@@ -367,12 +374,15 @@ async function runDock(mode) {
 
 /** The crystal ligand as chemistry only — topology from the chemical component
  *  definition where possible, perceived from geometry otherwise. */
-async function nativeLigandSmiles() {
+async function nativeLigandSmiles(say = () => {}) {
   const code = state.site.resName;
   try {
     const sdf = await fetchText(`https://files.rcsb.org/ligands/download/${code}_ideal.sdf`);
-    return await prep.topologyOnlySmiles(sdf, 'sdf');
+    const smiles = await prep.topologyOnlySmiles(sdf, 'sdf');
+    say(`Chemistry from the ${code} component definition.`);
+    return smiles;
   } catch (e) {
+    say(`No component definition for ${code} (${e.message || e}); perceiving bonds from the crystal geometry instead.`);
     const pdb = chem.writePDB(state.site.atoms.map((a) => ({ ...a, het: true })));
     return prep.topologyOnlySmiles(pdb, 'pdb');
   }

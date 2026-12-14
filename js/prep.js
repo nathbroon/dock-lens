@@ -3,7 +3,7 @@
    Jacob Durrant's PDBQTConvert (part of the Webina project).
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import { writePDB, centroid, dist, groupResidues } from './chem.js?v=b5';
+import { writePDB, centroid, dist, groupResidues } from './chem.js?v=b6';
 
 let obPromise = null;
 let obModule = null;
@@ -92,10 +92,21 @@ export async function prepareLigand(input, format = 'smi') {
       if (mol.NumAtoms() === 0) throw new Error('That structure could not be read');
       mol.StripSalts(4); // keep the largest fragment
 
-      // Protonate for pH 7.4, then build a 3D conformer with MMFF94.
+      // Protonate for pH 7.4, then build a 3D conformer. MMFF94 is the best
+      // of these; on a device with a small WebAssembly stack it can run out of
+      // room on a large or heavily fused ligand, so simpler fields follow.
       mol.AddHydrogensWithParam(false, true, 7.4);
       const gen = new OB.OB3DGenWrapper();
-      gen.generate3DStructure(mol, 'MMFF94');
+      let used = null;
+      let lastError = null;
+      for (const ff of ['MMFF94', 'UFF', 'Ghemical']) {
+        try { gen.generate3DStructure(mol, ff); used = ff; break; }
+        catch (e) { lastError = e; }
+      }
+      if (!used) {
+        throw new Error('A 3D conformer could not be built for this structure'
+          + (lastError && lastError.message ? ` (${lastError.message})` : ''));
+      }
 
       conv.setOutFormat('', 'can');
       const smiles = conv.writeString(mol, true).trim();
@@ -104,7 +115,7 @@ export async function prepareLigand(input, format = 'smi') {
       conv.setOutFormat('', 'pdbqt');
       const pdbqt = conv.writeString(mol, false);
       if (!/^\s*(ATOM|HETATM)/m.test(pdbqt)) throw new Error('No docking-ready atoms were produced');
-      return { pdbqt, sdf, formula: mol.GetFormula(), mw: mol.GetMolWt(true), smiles };
+      return { pdbqt, sdf, forcefield: used, formula: mol.GetFormula(), mw: mol.GetMolWt(true), smiles };
     } finally {
       mol.delete();
     }
