@@ -3,7 +3,7 @@
    Jacob Durrant's PDBQTConvert (part of the Webina project).
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import { writePDB, centroid, dist } from './chem.js';
+import { writePDB, centroid, dist, groupResidues } from './chem.js?v=b5';
 
 let obPromise = null;
 let obModule = null;
@@ -116,21 +116,16 @@ export async function prepareLigand(input, format = 'smi') {
  * no rotatable-bond branches (Vina's rigid receptor convention).
  */
 export async function prepareReceptorPDBQT(residues, opts = {}) {
-  const { chunkSize = 12, onProgress = () => {}, centre = null } = opts;
+  const { chunkSize = 8, onProgress = () => {}, centre = null } = opts;
   const { OB } = await openBabel();
   const chunks = chunkResidues(residues, chunkSize, centre);
   const lines = [];
   const failed = [];
 
   for (let i = 0; i < chunks.length; i++) {
-    try {
-      const pdbqt = convertChunk(OB, writePDB(chunks[i]));
-      for (const l of pdbqt.split('\n')) {
-        if (l.startsWith('ATOM') || l.startsWith('HETATM')) lines.push(l);
-      }
-    } catch (e) {
-      failed.push(i);
-    }
+    const got = convertFragment(OB, chunks[i]);
+    if (got.lines.length) lines.push(...got.lines);
+    if (got.failed) failed.push(i);
     onProgress(i + 1, chunks.length);
     await new Promise((r) => setTimeout(r, 0));   // let the phone breathe
   }
@@ -142,6 +137,28 @@ export async function prepareReceptorPDBQT(residues, opts = {}) {
     .map((l, i) => l.slice(0, 6) + String(i + 1).padStart(5, ' ') + l.slice(11))
     .join('\n') + '\n';
   return { pdbqt, nAtoms: lines.length, nChunks: chunks.length, failed };
+}
+
+/**
+ * Convert one fragment, falling back to a residue at a time if even that
+ * fragment is too deep for the WebAssembly stack on this device.
+ */
+function convertFragment(OB, atoms) {
+  const take = (pdbqt) => pdbqt.split('\n').filter((l) => l.startsWith('ATOM') || l.startsWith('HETATM'));
+  try {
+    return { lines: take(convertChunk(OB, writePDB(atoms))), failed: false };
+  } catch (e) {
+    const lines = [];
+    let failed = false;
+    for (const res of groupResidues(atoms)) {
+      try {
+        lines.push(...take(convertChunk(OB, writePDB(res))));
+      } catch (e2) {
+        failed = true;
+      }
+    }
+    return { lines, failed };
+  }
 }
 
 function convertChunk(OB, pdbText) {

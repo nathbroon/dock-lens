@@ -1,10 +1,10 @@
 /* Dock Lens — application logic.
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import * as chem from './chem.js';
-import * as prep from './prep.js';
-import { dock, engineReady, ENGINE } from './dock.js';
-import { Scene, INTERACTION_STYLE } from './viewer.js';
+import * as chem from './chem.js?v=b5';
+import * as prep from './prep.js?v=b5';
+import { dock, engineReady, ENGINE } from './dock.js?v=b5';
+import { Scene, INTERACTION_STYLE } from './viewer.js?v=b5';
 
 const $ = (s) => document.querySelector(s);
 const el = (s) => document.getElementById(s);
