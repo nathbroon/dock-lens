@@ -412,7 +412,9 @@ function buildGrid(atoms, cell) {
         for (let j = cj - ri; j <= cj + ri; j++)
           for (let k = ck - ri; k <= ck + ri; k++) {
             const b = map.get(key(i, j, k));
-            if (b) res.push(...b);
+            // push one at a time: spreading a large bucket can exceed the
+            // argument limit on Safari, which reports it as a stack overflow
+            if (b) for (let n = 0; n < b.length; n++) res.push(b[n]);
           }
       return res;
     },

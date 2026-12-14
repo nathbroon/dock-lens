@@ -78,6 +78,20 @@ async function fetchText(url) {
   return r.text();
 }
 
+let stage = '';
+
+/** Enough detail to work out what went wrong on a device you can't inspect. */
+function diagnostics(e, code) {
+  const lines = [
+    `${code} · stage: ${stage}`,
+    `atoms parsed: ${state.atoms ? state.atoms.length : '—'}, sites: ${state.sites ? state.sites.length : '—'}`,
+    `isolated: ${self.crossOriginIsolated}, SAB: ${typeof SharedArrayBuffer}, cores: ${navigator.hardwareConcurrency || '?'}`,
+    navigator.userAgent,
+  ];
+  if (e && e.stack) lines.push(String(e.stack).split('\n').slice(0, 4).join('\n'));
+  return lines.join('\n');
+}
+
 async function prepareTarget() {
   if (state.busy) return;
   const code = el('pdbCode').value.trim().toUpperCase();
@@ -91,6 +105,7 @@ async function prepareTarget() {
   out.innerHTML = '<div class="status"><span class="spinner"></span>Fetching ' + code + ' from RCSB…</div>';
 
   try {
+    stage = 'downloading the structure';
     const [pdbText, meta] = await Promise.all([
       fetchText(`https://files.rcsb.org/download/${code}.pdb`),
       fetch(`https://data.rcsb.org/rest/v1/core/entry/${code}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
@@ -98,9 +113,11 @@ async function prepareTarget() {
 
     state.pdbId = code;
     state.meta = meta;
+    stage = 'reading the atom records';
     state.atoms = chem.parsePDB(pdbText);
     if (!state.atoms.length) throw new Error('No atom records were found in that entry');
 
+    stage = 'finding the ligand sites';
     state.sites = chem.candidateSites(state.atoms);
     if (!state.sites.length) {
       out.innerHTML = `<div class="status err">${code} has no bound ligand big enough to define a
@@ -110,7 +127,9 @@ async function prepareTarget() {
     await selectSite(state.sites[0].key, out);
     markDone('target');
   } catch (e) {
-    out.innerHTML = `<div class="status err">${escapeHTML(e.message || String(e))}</div>`;
+    out.innerHTML = `<div class="status err">Failed while ${escapeHTML(stage)}:<br>
+      ${escapeHTML(e && e.message || String(e))}</div>
+      <pre class="log">${escapeHTML(diagnostics(e, code))}</pre>`;
   } finally {
     state.busy = false;
     btn.disabled = false;
@@ -121,6 +140,7 @@ async function selectSite(key, out = el('targetResult')) {
   out.innerHTML = '<div class="status"><span class="spinner"></span>Preparing the receptor…</div>';
   await yieldToUI();
 
+  stage = 'cleaning up the receptor';
   const p = chem.prepareReceptor(state.atoms, key);
   state.site = p.site;
   state.receptorAtoms = p.receptorAtoms;
@@ -128,7 +148,9 @@ async function selectSite(key, out = el('targetResult')) {
   state.reference = p.site.heavyAtoms;
 
   state.receptorPDB = chem.writePDB(p.receptorAtoms);   // whole protein, for the viewer
+  stage = 'adding hydrogens and charges (Open Babel)';
   const { pdbqt } = await prep.prepareReceptorPDBQT(chem.writePDB(p.dockingAtoms));
+  stage = 'reading the prepared receptor';
   state.receptorPDBQT = pdbqt;
   state.receptorPDBQTAtoms = chem.parsePDBQT(pdbqt)[0]?.atoms || [];
 
@@ -159,7 +181,14 @@ async function selectSite(key, out = el('targetResult')) {
     </div>`;
 
   out.querySelectorAll('.site').forEach((d) => {
-    d.addEventListener('click', () => { if (!state.busy) selectSite(d.dataset.key); });
+    d.addEventListener('click', () => {
+      if (state.busy) return;
+      selectSite(d.dataset.key).catch((e) => {
+        out.innerHTML = `<div class="status err">Failed while ${escapeHTML(stage)}:<br>
+          ${escapeHTML(e && e.message || String(e))}</div>
+          <pre class="log">${escapeHTML(diagnostics(e, state.pdbId || ''))}</pre>`;
+      });
+    });
   });
 
   el('redockBtn').textContent = `Redock ${p.site.resName} (coordinates stripped)`;
@@ -443,6 +472,15 @@ window.addEventListener('resize', () => {
 function escapeHTML(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+
+// Anything that escapes a handler still has to reach the person holding the phone.
+window.addEventListener('unhandledrejection', (ev) => {
+  const e = ev.reason;
+  toast(`${stage ? stage + ': ' : ''}${(e && e.message) || String(e)}`, true, 8000);
+});
+window.addEventListener('error', (ev) => {
+  if (ev.message) toast(`${stage ? stage + ': ' : ''}${ev.message}`, true, 8000);
+});
 
 renderDockSummary();
 if (!engineReady()) {
