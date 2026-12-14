@@ -13,6 +13,13 @@ Nothing but the structure download leaves the device.
 | Step | What happens | Who does it |
 |---|---|---|
 | Target | `files.rcsb.org` PDB fetched; waters and crystallisation additives dropped; ions and cofactors kept; the largest bound ligand defines the site and the box; the pocket neighbourhood is protonated at pH 7.4 with Gasteiger charges and written as a rigid PDBQT | `js/chem.js` + Open Babel (WASM) |
+
+The receptor is prepared in fragments of about a dozen residues. Open Babel's
+perception recurses once per atom and a whole protein overflows the WebAssembly
+stack on iOS Safari, which allows far less of it than desktop Chrome. Cuts are
+placed at the residues furthest from the site, so the chain termini Open Babel
+caps and protonates sit away from the pocket; Vina ignores the charge column, so
+nothing else is lost.
 | Draw | Sketch or paste SMILES; protonated at pH 7.4; a 3D conformer generated with MMFF94; written as a flexible PDBQT | JSME + Open Babel (WASM) |
 | Dock | AutoDock Vina 1.2.3 searches the box on the device's own cores | Vina compiled to WebAssembly |
 | View | Pose over the crystal ligand, protein in several representations, contacts as dotted lines, best-match heavy-atom RMSD | 3Dmol.js |

@@ -149,7 +149,16 @@ async function selectSite(key, out = el('targetResult')) {
 
   state.receptorPDB = chem.writePDB(p.receptorAtoms);   // whole protein, for the viewer
   stage = 'adding hydrogens and charges (Open Babel)';
-  const { pdbqt } = await prep.prepareReceptorPDBQT(chem.writePDB(p.dockingAtoms));
+  const residues = chem.groupResidues(p.dockingAtoms);
+  const centre = { x: state.box.center_x, y: state.box.center_y, z: state.box.center_z };
+  const { pdbqt, failed } = await prep.prepareReceptorPDBQT(residues, {
+    centre,
+    onProgress: (done, total) => {
+      out.innerHTML = `<div class="status"><span class="spinner"></span>Preparing the site:
+        fragment ${done} of ${total}…</div>`;
+    },
+  });
+  if (failed.length) toast(`${failed.length} receptor fragment${failed.length > 1 ? 's' : ''} could not be prepared`, true);
   stage = 'reading the prepared receptor';
   state.receptorPDBQT = pdbqt;
   state.receptorPDBQTAtoms = chem.parsePDBQT(pdbqt)[0]?.atoms || [];

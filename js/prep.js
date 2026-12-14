@@ -3,6 +3,8 @@
    Jacob Durrant's PDBQTConvert (part of the Webina project).
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
+import { writePDB, centroid, dist } from './chem.js';
+
 let obPromise = null;
 let obModule = null;
 const obLog = [];
@@ -113,23 +115,102 @@ export async function prepareLigand(input, format = 'smi') {
  * Prepare a rigid receptor: hydrogens added at pH 7.4, Gasteiger charges,
  * no rotatable-bond branches (Vina's rigid receptor convention).
  */
-export async function prepareReceptorPDBQT(pdbText) {
+export async function prepareReceptorPDBQT(residues, opts = {}) {
+  const { chunkSize = 12, onProgress = () => {}, centre = null } = opts;
   const { OB } = await openBabel();
+  const chunks = chunkResidues(residues, chunkSize, centre);
+  const lines = [];
+  const failed = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    try {
+      const pdbqt = convertChunk(OB, writePDB(chunks[i]));
+      for (const l of pdbqt.split('\n')) {
+        if (l.startsWith('ATOM') || l.startsWith('HETATM')) lines.push(l);
+      }
+    } catch (e) {
+      failed.push(i);
+    }
+    onProgress(i + 1, chunks.length);
+    await new Promise((r) => setTimeout(r, 0));   // let the phone breathe
+  }
+
+  if (!lines.length) throw new Error('The receptor could not be prepared');
+
+  // Serial numbers have to be unique across the whole file.
+  const pdbqt = lines
+    .map((l, i) => l.slice(0, 6) + String(i + 1).padStart(5, ' ') + l.slice(11))
+    .join('\n') + '\n';
+  return { pdbqt, nAtoms: lines.length, nChunks: chunks.length, failed };
+}
+
+function convertChunk(OB, pdbText) {
   return withConversion(OB, (conv) => {
     conv.setInFormat('', 'pdb');
     const mol = new OB.OBMol();
     try {
       conv.readString(mol, pdbText);
-      if (mol.NumAtoms() === 0) throw new Error('The receptor could not be read');
+      if (mol.NumAtoms() === 0) throw new Error('empty fragment');
       mol.AddHydrogensWithParam(false, true, 7.4);
       conv.addOption('r', OB.ObConversion_Option_type.OUTOPTIONS, ''); // rigid
       conv.setOutFormat('', 'pdbqt');
-      const pdbqt = conv.writeString(mol, false);
-      return { pdbqt, nAtoms: mol.NumAtoms() };
+      return conv.writeString(mol, false);
     } finally {
       mol.delete();
     }
   });
+}
+
+/**
+ * Break the receptor into fragments small enough for Open Babel to handle.
+ *
+ * Its bond and ring perception recurses once per atom, and a whole protein
+ * overflows the WebAssembly stack on iOS Safari, which has far less of it than
+ * desktop Chrome. Fragments of a dozen residues keep that recursion shallow.
+ *
+ * Fragments are cut at the residues furthest from the site, so the extra chain
+ * termini Open Babel caps and protonates land away from the pocket rather than
+ * inside it. Vina ignores the charge column entirely, so the only cost of
+ * cutting is those few capping hydrogens.
+ */
+function chunkResidues(residues, size, centre) {
+  const runs = [];
+  let run = [];
+  let prev = null;
+  for (const r of residues) {
+    const first = r[0];
+    const contiguous = prev && first.chain === prev.chain && first.resSeq - prev.resSeq <= 1;
+    if (!contiguous && run.length) { runs.push(run); run = []; }
+    run.push(r);
+    prev = first;
+  }
+  if (run.length) runs.push(run);
+
+  const out = [];
+  for (const r of runs) {
+    if (r.length <= size) { out.push(r.flat()); continue; }
+    let start = 0;
+    while (start < r.length) {
+      let end = Math.min(start + size, r.length);
+      if (end < r.length) end = bestCut(r, end, centre);
+      out.push(r.slice(start, end).flat());
+      start = end;
+    }
+  }
+  return out;
+}
+
+/** Within a few residues of the intended cut, take the one furthest from the
+ *  site, so capping artefacts stay out of the pocket. */
+function bestCut(run, idealEnd, centre) {
+  if (!centre) return idealEnd;
+  let best = idealEnd;
+  let bestD = -Infinity;
+  for (let i = Math.max(1, idealEnd - 3); i <= Math.min(run.length - 1, idealEnd + 3); i++) {
+    const d = dist(centroid(run[i]), centre);
+    if (d > bestD) { bestD = d; best = i; }
+  }
+  return best;
 }
 
 /**

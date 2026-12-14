@@ -197,6 +197,17 @@ export function prepareReceptor(atoms, siteKey, opts = {}) {
   };
 }
 
+/** Split a list of atoms into residues, keeping file order. */
+export function groupResidues(atoms) {
+  const map = new Map();
+  for (const a of atoms) {
+    const k = `${a.chain}|${a.resSeq}|${a.iCode}|${a.resName}`;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(a);
+  }
+  return [...map.values()];
+}
+
 /** Whole residues with any atom within `pad` Å of the docking box. */
 export function trimToBox(atoms, box, pad = 10) {
   const half = { x: box.size_x / 2 + pad, y: box.size_y / 2 + pad, z: box.size_z / 2 + pad };
