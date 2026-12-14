@@ -11,14 +11,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=b8">
-<script src="coi-serviceworker.js?v=b8"></script>
-<script src="vendor/3Dmol-min.js?v=b8"></script>
+<link rel="stylesheet" href="css/app.css?v=b9">
+<script src="coi-serviceworker.js?v=b9"></script>
+<script src="vendor/3Dmol-min.js?v=b9"></script>
 </head>
 <body>
 
 <header class="topbar">
-  <h1>Dock<span>Lens</span> <em id="build">b8</em></h1>
+  <h1>Dock<span>Lens</span> <em id="build">b9</em></h1>
   <button id="aboutBtn" class="icon-btn" aria-label="About">i</button>
 </header>
 
@@ -87,6 +87,14 @@
         rebuilds the conformer from the molecular graph alone, so the pose is earned rather than
         remembered. Its RMSD to the crystal pose then tells you how much to trust the rest.</p>
 
+      <div id="dockProgress" class="progress hidden">
+        <div class="progress-head">
+          <span id="progressLabel">Searching…</span>
+          <button id="cancelBtn" class="ghost small">Stop</button>
+        </div>
+        <div class="bar"><i id="progressBar"></i></div>
+      </div>
+
       <pre id="dockLog" class="log hidden"></pre>
     </div>
   </section>
@@ -149,12 +157,12 @@
       model rather than from a careful look at the site, tautomers are not enumerated, and waters are
       removed by default even where one bridges the ligand. Treat a score as a hypothesis and the
       redock RMSD as your sanity check.</p>
-    <p class="credit">Build b8 · © 2026 Nathan Brown, Croftware · <a href="mailto:nathan@croftware.com">nathan@croftware.com</a></p>
+    <p class="credit">Build b9 · © 2026 Nathan Brown, Croftware · <a href="mailto:nathan@croftware.com">nathan@croftware.com</a></p>
     <button id="aboutClose" class="primary wide">Close</button>
   </div>
 </div>
 
 <script src="vendor/jsme/jsme.nocache.js"></script>
-<script type="module" src="js/app.js?v=b8"></script>
+<script type="module" src="js/app.js?v=b9"></script>
 </body>
 </html>

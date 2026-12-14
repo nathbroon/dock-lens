@@ -1,10 +1,10 @@
 /* Dock Lens — application logic.
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import * as chem from './chem.js?v=b8';
-import * as prep from './prep.js?v=b8';
-import { dock, engineReady, ENGINE } from './dock.js?v=b8';
-import { Scene, INTERACTION_STYLE } from './viewer.js?v=b8';
+import * as chem from './chem.js?v=b9';
+import * as prep from './prep.js?v=b9';
+import { dock, engineReady, ENGINE } from './dock.js?v=b9';
+import { Scene, INTERACTION_STYLE } from './viewer.js?v=b9';
 
 const $ = (s) => document.querySelector(s);
 const el = (s) => document.getElementById(s);
@@ -23,6 +23,8 @@ const state = {
   poses: [],
   poseIndex: 0,
   mode: null,         // 'drawn' | 'redock'
+  run: null,          // the docking run in flight, so it can be stopped
+  timer: null,
   reference: null,    // crystal ligand atoms
   scene: null,
   busy: false,
@@ -375,14 +377,42 @@ async function runDock(mode) {
     stage = 'docking';
     await yieldToUI();
 
-    const res = await dock({
+    const progress = el('dockProgress');
+    const bar = el('progressBar');
+    const label = el('progressLabel');
+    progress.classList.remove('hidden');
+    bar.style.width = '0%';
+    bar.classList.add('indeterminate');
+    label.textContent = 'Searching… 0:00';
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      const s = Math.round((Date.now() - t0) / 1000);
+      const mm = Math.floor(s / 60);
+      label.textContent = `Searching… ${mm}:${String(s % 60).padStart(2, '0')}`;
+    }, 1000);
+    state.timer = timer;
+
+    const run = dock({
       receptorPDBQT: state.receptorPDBQT,
       ligandPDBQT,
       box: state.box,
       exhaustiveness,
       numModes,
-      onLog: (t) => { if (t.trim()) say(t); },
+      onLog: (t) => { if (t.trim() && !/^[*|\s%0-9-]+$/.test(t)) say(t); },
+      onProgress: (pct) => {
+        bar.classList.remove('indeterminate');
+        bar.style.width = pct + '%';
+      },
     });
+    state.run = run;
+    if (!run.inWorker) label.textContent = 'Searching (in the page)…';
+
+    el('cancelBtn').onclick = () => run.cancel();
+
+    const res = await run.promise;
+    clearInterval(timer);
+    state.run = null;
+    progress.classList.add('hidden');
 
     const poses = chem.parsePDBQT(res.pdbqt).filter((m) => m.atoms.length);
     if (!poses.length) throw new Error('Vina returned no poses. Try a larger box or a smaller ligand.');
@@ -394,10 +424,17 @@ async function runDock(mode) {
     buildScene();
     showPanel('view');
   } catch (e) {
-    say('Error while ' + stage + ': ' + (e.message || String(e)));
-    say(diagnostics(e, state.pdbId || ''));
-    toast(e.message || 'Docking failed', true, 5000);
+    el('dockProgress').classList.add('hidden');
+    state.run = null;
+    if (e && e.cancelled) {
+      say('Stopped. Nothing was lost — the target and ligand are still prepared.');
+    } else {
+      say('Error while ' + stage + ': ' + (e.message || String(e)));
+      say(diagnostics(e, state.pdbId || ''));
+      toast(e.message || 'Docking failed', true, 5000);
+    }
   } finally {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
     state.busy = false;
     renderDockSummary();
   }

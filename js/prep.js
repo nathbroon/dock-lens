@@ -3,7 +3,7 @@
    Jacob Durrant's PDBQTConvert (part of the Webina project).
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import { writePDB, centroid, dist, groupResidues } from './chem.js?v=b8';
+import { writePDB, centroid, dist, groupResidues } from './chem.js?v=b9';
 
 let obPromise = null;
 let obModule = null;

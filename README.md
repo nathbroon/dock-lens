@@ -48,6 +48,25 @@ Locally:
 python3 -m http.server 8000    # then open http://localhost:8000
 ```
 
+## Validation
+
+Redocking the native ligand (coordinates discarded, conformer rebuilt from the
+graph), exhaustiveness 4 on two slow cores, bond orders perceived from geometry
+rather than from the component definitions:
+
+| Entry | Ligand | Score (kcal/mol) | RMSD | Time |
+|---|---|---|---|---|
+| 5X72 | P59, PDEδ | −11.0 | 0.48 Å | 15 s |
+| 1UW6 | NEV, HIV-1 RT | −6.3 | 1.12 Å | 8 s |
+| 1XDN | ATP | −9.7 | 1.74 Å | 74 s (exh. 8) |
+| 1S63 | FII, zinc MMP | −8.9 | 5.6 Å | 28 s |
+| 1IEP | STI, imatinib | — | — | still searching at 25 min |
+
+1S63 is a fair failure: the ligand coordinates the catalytic zinc and Vina has
+no term for metal coordination. 1IEP shows the practical ceiling — 37 heavy
+atoms and eight rotatable bonds in a 12,000 Å³ box is more than a handheld
+search wants to attempt.
+
 ## Limits worth keeping in mind
 
 - Rigid receptor, flexible ligand. Induced fit is not modelled.
