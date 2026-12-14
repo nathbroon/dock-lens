@@ -1,10 +1,10 @@
 /* Dock Lens — application logic.
    Copyright (c) 2026 Nathan Brown, Croftware. */
 
-import * as chem from './chem.js?v=b6';
-import * as prep from './prep.js?v=b6';
-import { dock, engineReady, ENGINE } from './dock.js?v=b6';
-import { Scene, INTERACTION_STYLE } from './viewer.js?v=b6';
+import * as chem from './chem.js?v=b8';
+import * as prep from './prep.js?v=b8';
+import { dock, engineReady, ENGINE } from './dock.js?v=b8';
+import { Scene, INTERACTION_STYLE } from './viewer.js?v=b8';
 
 const $ = (s) => document.querySelector(s);
 const el = (s) => document.getElementById(s);
@@ -287,6 +287,33 @@ el('modes').addEventListener('input', (e) => { el('modesVal').textContent = e.ta
 el('dockBtn').addEventListener('click', () => runDock('drawn'));
 el('redockBtn').addEventListener('click', () => runDock('redock'));
 
+/**
+ * Warn before a search that will take a long time.
+ *
+ * Vina's cost climbs steeply with rotatable bonds and with the volume it has to
+ * cover, and the search blocks the page while it runs, so the screen sits still
+ * until it finishes. Imatinib in a 12,000 Å3 box ran for over 25 minutes on a
+ * slow two-core machine; it is only fair to say so before someone starts.
+ */
+function renderCostWarning() {
+  const w = el('costWarning');
+  if (!w) return;
+  if (!state.box) { w.textContent = ''; return; }
+  const volume = state.box.size_x * state.box.size_y * state.box.size_z;
+  const torsions = state.ligand ? state.ligand.torsions : null;
+  const heavy = state.mode === 'redock' && state.site ? state.site.nHeavy : null;
+  const big = volume > 8000 || (torsions !== null && torsions >= 6) || (heavy !== null && heavy >= 33);
+  if (big) {
+    w.className = 'status err';
+    w.innerHTML = `Large, flexible ligand in a ${Math.round(volume / 1000)},000 Å&sup3; box.
+      This search can run for many minutes and the screen stays still while it does.
+      Try exhaustiveness 2–4 first.`;
+  } else {
+    w.className = 'status';
+    w.textContent = '';
+  }
+}
+
 function renderDockSummary() {
   const s = el('dockSummary');
   if (!s) return;
@@ -301,6 +328,7 @@ function renderDockSummary() {
   s.innerHTML = parts.join('');
   el('dockBtn').disabled = !(state.pdbId && state.ligand);
   el('redockBtn').disabled = !state.pdbId;
+  renderCostWarning();
 }
 
 async function runDock(mode) {
@@ -318,6 +346,9 @@ async function runDock(mode) {
 
   try {
     let ligandPDBQT;
+    if (mode === 'redock' && !state.site) {
+      throw new Error('There is no co-crystallised ligand in this entry to redock');
+    }
     if (mode === 'redock') {
       say(`Rebuilding ${state.site.resName} from its chemistry alone.`);
       stage = 'resolving the ligand chemistry';
@@ -340,7 +371,7 @@ async function runDock(mode) {
     const exhaustiveness = parseInt(el('exhaust').value, 10);
     const numModes = parseInt(el('modes').value, 10);
     say(`Vina: exhaustiveness ${exhaustiveness}, ${numModes} poses, box ${state.box.size_x}×${state.box.size_y}×${state.box.size_z} Å.`);
-    say('Searching…');
+    say('Searching — the page cannot redraw until this finishes.');
     stage = 'docking';
     await yieldToUI();
 

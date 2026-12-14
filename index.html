@@ -11,14 +11,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=b6">
-<script src="coi-serviceworker.js?v=b6"></script>
-<script src="vendor/3Dmol-min.js?v=b6"></script>
+<link rel="stylesheet" href="css/app.css?v=b8">
+<script src="coi-serviceworker.js?v=b8"></script>
+<script src="vendor/3Dmol-min.js?v=b8"></script>
 </head>
 <body>
 
 <header class="topbar">
-  <h1>Dock<span>Lens</span> <em id="build">b6</em></h1>
+  <h1>Dock<span>Lens</span> <em id="build">b8</em></h1>
   <button id="aboutBtn" class="icon-btn" aria-label="About">i</button>
 </header>
 
@@ -68,10 +68,11 @@
     <div class="card">
       <div class="summary" id="dockSummary"></div>
 
-      <label class="field-label" for="exhaust">Exhaustiveness <span id="exhaustVal">8</span></label>
-      <input id="exhaust" type="range" min="1" max="32" step="1" value="8">
-      <p class="hint">Higher is more thorough and slower. 8 is Vina's default; 4 is comfortable on a
-        phone, 16 or more is worth it when a pose looks unconvincing.</p>
+      <label class="field-label" for="exhaust">Exhaustiveness <span id="exhaustVal">4</span></label>
+      <input id="exhaust" type="range" min="1" max="32" step="1" value="4">
+      <p class="hint">Higher is more thorough and slower. Vina's own default is 8; 4 suits a phone,
+        and 16 or more is worth it only when a pose looks unconvincing.</p>
+      <div id="costWarning" class="status"></div>
 
       <label class="field-label" for="modes">Poses to keep <span id="modesVal">9</span></label>
       <input id="modes" type="range" min="1" max="20" step="1" value="9">
@@ -148,12 +149,12 @@
       model rather than from a careful look at the site, tautomers are not enumerated, and waters are
       removed by default even where one bridges the ligand. Treat a score as a hypothesis and the
       redock RMSD as your sanity check.</p>
-    <p class="credit">Build b6 · © 2026 Nathan Brown, Croftware · <a href="mailto:nathan@croftware.com">nathan@croftware.com</a></p>
+    <p class="credit">Build b8 · © 2026 Nathan Brown, Croftware · <a href="mailto:nathan@croftware.com">nathan@croftware.com</a></p>
     <button id="aboutClose" class="primary wide">Close</button>
   </div>
 </div>
 
 <script src="vendor/jsme/jsme.nocache.js"></script>
-<script type="module" src="js/app.js?v=b6"></script>
+<script type="module" src="js/app.js?v=b8"></script>
 </body>
 </html>
